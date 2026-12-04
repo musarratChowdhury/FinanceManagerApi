@@ -159,16 +159,10 @@ A category ceiling per month plus savings goals, both server-side.
   always computed for the month being viewed, so spending "resets" on the 1st and the limit
   does not. `EffectiveFrom` is informational only (drives "applies from November 2026
   onward") — there is deliberately **no per-month history**.
-- `GET api/Budget/summary?month=&year=` returns the whole screen: totals, per-category rows,
-  `projected`, `safeToSpendPerDay`, `daysInMonth/Elapsed/Remaining`. The maths lives in
-  `BudgetService` (not the client) so it is unit-testable and identical everywhere:
-  - `projected = daysElapsed > 0 ? spent / daysElapsed * daysInMonth : 0` (linear run-rate)
-  - `safeToSpendPerDay = max(0, (limit - spent) / daysRemaining)` — leftovers over left-over days,
-    not a pace penalty
-  - `status` = `over` >100%, `near` ≥80%, `onTrack` otherwise, `noBudget` when the limit is 0
-  - month windows are UTC, so "days left" follows the server's UTC date
-  - spend comes from `IExpenseService.GetExpensesOfAMonthAsync` (already user-scoped), so the
-    ownership predicate is not duplicated
+- `GET api/Budget/summary?month=&year=` returns per-category limits and selected-month spend.
+  `status` = `over` >100%, `near` ≥80%, `onTrack` otherwise, `noBudget` when the limit is 0.
+  Spend comes from `IExpenseService.GetExpensesOfAMonthAsync` (already user-scoped), so the
+  ownership predicate is not duplicated.
 - `POST api/Budget` `{categoryId, monthlyLimit}` upserts; `DELETE api/Budget/{categoryId}` clears.
   Saving updates `MonthlyLimit`/`EffectiveFrom` only — ownership and the category id are server-owned.
 - **Goals use a contribution ledger**: `SavingsGoal` stores name/target/targetDate only, and

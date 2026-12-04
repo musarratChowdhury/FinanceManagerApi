@@ -80,7 +80,6 @@ public class BudgetPersistenceTests
 
         // Assert
         Assert.Equal(1, await context.BudgetLimits.CountAsync());
-        Assert.Equal(1200, summary.TotalLimit);
 
         // The category name comes from the ExpenseCategory include, not from a spend group.
         var row = Assert.Single(summary.Categories);
@@ -107,8 +106,6 @@ public class BudgetPersistenceTests
         var summary = await sut.GetMonthAsync(DateTime.UtcNow.Month, DateTime.UtcNow.Year);
 
         // Assert
-        Assert.Equal(650, summary.TotalSpent);
-        Assert.Equal(1000, summary.TotalLimit);
 
         var foodRow = summary.Categories.Single(c => c.CategoryId == food.Id);
         Assert.Equal(400, foodRow.Spent);
@@ -133,12 +130,43 @@ public class BudgetPersistenceTests
 
         // Act & assert: a second user cannot see or delete the first user's ceiling.
         var otherSummary = await otherService.GetMonthAsync(DateTime.UtcNow.Month, DateTime.UtcNow.Year);
-        Assert.Equal(0, otherSummary.TotalLimit);
+        Assert.DoesNotContain(otherSummary.Categories, category => category.Limit > 0);
         Assert.False(await otherService.DeleteLimitAsync(category.Id));
 
         // ...but the owner can.
         Assert.True(await ownerService.DeleteLimitAsync(category.Id));
         Assert.Equal(0, await context.BudgetLimits.CountAsync());
+    }
+
+    [Fact]
+    public async Task GetMonthAsync_ShouldIncludeNewUserCategories_AndRejectOtherUsersCategories()
+    {
+        await using var context = CreateContext();
+        var ownCategory = await SeedCategoryAsync(context, "New budget category");
+        var otherCategory = new ExpenseCategory
+        {
+            Name = "Private category",
+            EntryDate = DateTime.UtcNow,
+            CreatedBy = OtherId
+        };
+        context.ExpenseCategories.Add(otherCategory);
+        await context.SaveChangesAsync();
+        var sut = CreateBudgetService(context, OwnerId);
+
+        var summary = await sut.GetMonthAsync(DateTime.UtcNow.Month, DateTime.UtcNow.Year);
+        var category = Assert.Single(summary.Categories);
+        Assert.Equal(ownCategory.Id, category.CategoryId);
+        Assert.Equal("New budget category", category.CategoryName);
+        Assert.Equal("noBudget", category.Status);
+
+        var rejected = await sut.UpsertLimitAsync(new SaveBudgetLimitDto
+        {
+            CategoryId = otherCategory.Id,
+            MonthlyLimit = 500
+        });
+
+        Assert.Null(rejected);
+        Assert.Empty(await context.BudgetLimits.ToListAsync());
     }
 
     [Fact]

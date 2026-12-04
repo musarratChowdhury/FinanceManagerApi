@@ -6,7 +6,7 @@ namespace FinanceManagerApi.Services;
 
 public interface IBudgetService
 {
-    /// <summary>Month summary: limits, spend, projection and safe-to-spend per day.</summary>
+    /// <summary>Category limits and spend for the selected month.</summary>
     Task<BudgetMonthDto> GetMonthAsync(int month, int year);
 
     /// <summary>Insert or update the caller's ceiling for one category. Null when the category does not exist.</summary>
@@ -24,10 +24,6 @@ public interface IBudgetService
 ///    month — it is not copied per month, so a new month starts with the same ceiling.
 /// 2. Spend is always computed for the month being viewed, from the user's own expenses,
 ///    so spending resets on the 1st without touching the limit.
-///
-/// The projection is a plain linear run-rate (spend so far scaled to the whole month),
-/// and "safe to spend per day" is what is left of the ceiling spread over the remaining
-/// days — both are deliberately simple and stated on screen so the user can judge them.
 /// </summary>
 public class BudgetService : IBudgetService
 {
@@ -66,11 +62,6 @@ public class BudgetService : IBudgetService
 
         try
         {
-            var firstDayOfMonth = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
-            var daysInMonth = DateTime.DaysInMonth(year, month);
-            var daysElapsed = ResolveDaysElapsed(firstDayOfMonth, daysInMonth);
-            var daysRemaining = daysInMonth - daysElapsed;
-
             var limits = (await _budgetRepository.Filter(
                 x => x.CreatedBy == _currentUser.UserId,
                 "ExpenseCategory")).ToList();
@@ -78,6 +69,8 @@ public class BudgetService : IBudgetService
             // Spend is already grouped per category and scoped to the caller by the
             // expense service, so the same predicate is not duplicated here.
             var groups = (await _expenseService.GetExpensesOfAMonthAsync(month, year)).ToList();
+            var categoriesForUser = await _categoryRepository.Filter(
+                x => x.CreatedBy == _currentUser.UserId || x.CreatedBy == Guid.Empty);
 
             var limitByCategory = new Dictionary<long, BudgetLimit>();
             foreach (var limit in limits)
@@ -91,10 +84,17 @@ public class BudgetService : IBudgetService
                 spentByCategory[group.CategoryId] = group.TotalAmount;
             }
 
-            var categoryIds = new SortedSet<long>(limitByCategory.Keys);
+            var categoryNameById = categoriesForUser.ToDictionary(category => category.Id, category => category.Name);
+            var categoryIds = new SortedSet<long>(categoryNameById.Keys);
+            foreach (var categoryId in limitByCategory.Keys)
+            {
+                categoryIds.Add(categoryId);
+            }
+
             foreach (var group in groups)
             {
                 categoryIds.Add(group.CategoryId);
+                categoryNameById.TryAdd(group.CategoryId, group.CategoryName);
             }
 
             var categories = new List<BudgetCategoryDto>(categoryIds.Count);
@@ -105,7 +105,7 @@ public class BudgetService : IBudgetService
 
                 var limitAmount = limit?.MonthlyLimit ?? 0;
                 var name = limit?.ExpenseCategory?.Name
-                    ?? groups.FirstOrDefault(g => g.CategoryId == categoryId)?.CategoryName
+                    ?? categoryNameById.GetValueOrDefault(categoryId)
                     ?? "Uncategorised";
 
                 categories.Add(new BudgetCategoryDto
@@ -120,24 +120,11 @@ public class BudgetService : IBudgetService
                 });
             }
 
-            var totalLimit = limits.Sum(l => l.MonthlyLimit);
-            var totalSpent = groups.Sum(g => g.TotalAmount);
-            var projected = daysElapsed > 0 ? totalSpent / daysElapsed * daysInMonth : 0;
 
             return new BudgetMonthDto
             {
                 Month = month,
                 Year = year,
-                TotalLimit = totalLimit,
-                TotalSpent = totalSpent,
-                Projected = projected,
-                UsedPercent = PercentOf(totalLimit, totalSpent),
-                SafeToSpendPerDay = daysRemaining > 0
-                    ? Math.Max(0, (totalLimit - totalSpent) / daysRemaining)
-                    : 0,
-                DaysInMonth = daysInMonth,
-                DaysElapsed = daysElapsed,
-                DaysRemaining = daysRemaining,
                 Categories = categories
                     .OrderByDescending(c => c.Spent)
                     .ThenBy(c => c.CategoryName)
@@ -153,7 +140,10 @@ public class BudgetService : IBudgetService
 
     public async Task<BudgetLimitDto?> UpsertLimitAsync(SaveBudgetLimitDto dto)
     {
-        var category = await _categoryRepository.GetByIdAsync(dto.CategoryId);
+        var category = (await _categoryRepository.Filter(
+            x => x.Id == dto.CategoryId &&
+                 (x.CreatedBy == _currentUser.UserId || x.CreatedBy == Guid.Empty)))
+            .FirstOrDefault();
         if (category is null)
         {
             return null;
@@ -213,26 +203,6 @@ public class BudgetService : IBudgetService
         return true;
     }
 
-    /// <summary>
-    /// How much of the month has already happened: none for a future month, all of it
-    /// for a past month, today's day number for the current one.
-    /// </summary>
-    private static int ResolveDaysElapsed(DateTime firstDayOfMonth, int daysInMonth)
-    {
-        var today = DateTime.UtcNow.Date;
-
-        if (firstDayOfMonth > today)
-        {
-            return 0;
-        }
-
-        if (firstDayOfMonth.AddMonths(1) <= today)
-        {
-            return daysInMonth;
-        }
-
-        return Math.Clamp(today.Day, 1, daysInMonth);
-    }
 
     private static double PercentOf(double limit, double spent)
     {

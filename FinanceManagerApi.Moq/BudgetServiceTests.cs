@@ -29,6 +29,9 @@ public class BudgetServiceTests
         _budgetRepositoryMock
             .Setup(repo => repo.Filter(It.IsAny<Expression<Func<BudgetLimit, bool>>>(), It.IsAny<string[]>()))
             .ReturnsAsync(new List<BudgetLimit>());
+        _categoryRepositoryMock
+            .Setup(repo => repo.Filter(It.IsAny<Expression<Func<ExpenseCategory, bool>>>()))
+            .ReturnsAsync(new List<ExpenseCategory>());
 
         _sut = new BudgetService(
             _loggerMock.Object,
@@ -38,32 +41,6 @@ public class BudgetServiceTests
             _currentUserMock.Object);
     }
 
-    [Fact]
-    public async Task GetMonthAsync_ShouldTotalLimitsAndSpend_ForAClosedMonth()
-    {
-        // Arrange: a fully elapsed month, so daysRemaining is 0.
-        ArrangeLimits(
-            new BudgetLimit { Id = 1, ExpenseCategoryId = 10, MonthlyLimit = 1000, CreatedBy = OwnerId },
-            new BudgetLimit { Id = 2, ExpenseCategoryId = 11, MonthlyLimit = 500, CreatedBy = OwnerId });
-        ArrangeSpend(
-            new ExpenseCategoryGroupDto { CategoryId = 10, CategoryName = "Food", TotalAmount = 1200 },
-            new ExpenseCategoryGroupDto { CategoryId = 99, CategoryName = "Other", TotalAmount = 200 });
-
-        // Act
-        var result = await _sut.GetMonthAsync(1, 2024);
-
-        // Assert
-        Assert.Equal(1500, result.TotalLimit);
-        Assert.Equal(1400, result.TotalSpent);
-        Assert.Equal(31, result.DaysInMonth);
-        Assert.Equal(31, result.DaysElapsed);
-        Assert.Equal(0, result.DaysRemaining);
-
-        // A closed month projects to exactly what was spent, and nothing is "safe" to spend.
-        Assert.Equal(1400, result.Projected, 3);
-        Assert.Equal(0, result.SafeToSpendPerDay, 3);
-        Assert.Equal(1400d / 1500d * 100, result.UsedPercent, 3);
-    }
 
     [Fact]
     public async Task GetMonthAsync_ShouldClassifyEachCategory()
@@ -96,69 +73,6 @@ public class BudgetServiceTests
             result.Categories.Select(c => c.CategoryName).ToArray());
     }
 
-    [Fact]
-    public async Task GetMonthAsync_ShouldProjectRunRateAndSafeToSpend_ForTheCurrentMonth()
-    {
-        // Arrange
-        var now = DateTime.UtcNow;
-        var daysInMonth = DateTime.DaysInMonth(now.Year, now.Month);
-        var daysElapsed = now.Day;
-        var daysRemaining = daysInMonth - daysElapsed;
-
-        ArrangeLimits(new BudgetLimit
-        {
-            Id = 1,
-            ExpenseCategoryId = 10,
-            MonthlyLimit = 3000,
-            CreatedBy = OwnerId
-        });
-        ArrangeSpend(new ExpenseCategoryGroupDto
-        {
-            CategoryId = 10,
-            CategoryName = "Food",
-            TotalAmount = 600
-        });
-
-        // Act
-        var result = await _sut.GetMonthAsync(now.Month, now.Year);
-
-        // Assert
-        Assert.Equal(daysElapsed, result.DaysElapsed);
-        Assert.Equal(daysRemaining, result.DaysRemaining);
-        Assert.Equal(600d / daysElapsed * daysInMonth, result.Projected, 3);
-
-        var expectedSafeToSpend = daysRemaining > 0
-            ? Math.Max(0, (3000d - 600d) / daysRemaining)
-            : 0;
-        Assert.Equal(expectedSafeToSpend, result.SafeToSpendPerDay, 3);
-    }
-
-    [Fact]
-    public async Task GetMonthAsync_ShouldHaveNothingSpentOrSafe_ForAFutureMonth()
-    {
-        // Arrange
-        var startOfCurrentMonth = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var future = startOfCurrentMonth.AddMonths(2);
-
-        ArrangeLimits(new BudgetLimit
-        {
-            Id = 1,
-            ExpenseCategoryId = 10,
-            MonthlyLimit = 3100,
-            CreatedBy = OwnerId
-        });
-
-        // Act
-        var result = await _sut.GetMonthAsync(future.Month, future.Year);
-
-        // Assert
-        Assert.Equal(0, result.DaysElapsed);
-        Assert.Equal(DateTime.DaysInMonth(future.Year, future.Month), result.DaysRemaining);
-        Assert.Equal(0, result.Projected, 3);
-
-        // The whole ceiling is still available, spread over the month's days.
-        Assert.Equal(3100d / DateTime.DaysInMonth(future.Year, future.Month), result.SafeToSpendPerDay, 3);
-    }
 
     [Fact]
     public async Task GetMonthAsync_ShouldScopeLimitsToTheCaller()
@@ -178,6 +92,25 @@ public class BudgetServiceTests
         var compiled = capturedPredicate!.Compile();
         Assert.True(compiled(new BudgetLimit { CreatedBy = OwnerId }));
         Assert.False(compiled(new BudgetLimit { CreatedBy = OtherId }));
+    }
+
+    [Fact]
+    public async Task GetMonthAsync_ShouldIncludeUserCategoriesWithoutBudgetOrSpend()
+    {
+        ArrangeCategories(
+            new ExpenseCategory { Id = 10, Name = "Food", CreatedBy = OwnerId },
+            new ExpenseCategory { Id = 11, Name = "Personal", CreatedBy = OwnerId },
+            new ExpenseCategory { Id = 12, Name = "Another user's category", CreatedBy = OtherId },
+            new ExpenseCategory { Id = 13, Name = "Shared", CreatedBy = Guid.Empty });
+
+        var result = await _sut.GetMonthAsync(1, 2024);
+        var names = result.Categories.Select(category => category.CategoryName).ToArray();
+
+        Assert.Contains("Food", names);
+        Assert.Contains("Personal", names);
+        Assert.Contains("Shared", names);
+        Assert.DoesNotContain("Another user's category", names);
+        Assert.All(result.Categories, category => Assert.Equal("noBudget", category.Status));
     }
 
     [Theory]
@@ -204,9 +137,7 @@ public class BudgetServiceTests
     public async Task UpsertLimitAsync_ShouldCreateTheLimit_WhenTheCategoryHasNone()
     {
         // Arrange
-        _categoryRepositoryMock
-            .Setup(repo => repo.GetByIdAsync(10))
-            .ReturnsAsync(new ExpenseCategory { Id = 10, Name = "Food" });
+        ArrangeCategories(new ExpenseCategory { Id = 10, Name = "Food", CreatedBy = OwnerId });
         _budgetRepositoryMock
             .Setup(repo => repo.Filter(It.IsAny<Expression<Func<BudgetLimit, bool>>>()))
             .ReturnsAsync(new List<BudgetLimit>());
@@ -241,9 +172,7 @@ public class BudgetServiceTests
             CreatedBy = OwnerId
         };
 
-        _categoryRepositoryMock
-            .Setup(repo => repo.GetByIdAsync(10))
-            .ReturnsAsync(new ExpenseCategory { Id = 10, Name = "Food" });
+        ArrangeCategories(new ExpenseCategory { Id = 10, Name = "Food", CreatedBy = OwnerId });
         _budgetRepositoryMock
             .Setup(repo => repo.Filter(It.IsAny<Expression<Func<BudgetLimit, bool>>>()))
             .ReturnsAsync(new List<BudgetLimit> { stored });
@@ -263,9 +192,6 @@ public class BudgetServiceTests
     public async Task UpsertLimitAsync_ShouldReturnNull_WhenTheCategoryDoesNotExist()
     {
         // Arrange
-        _categoryRepositoryMock
-            .Setup(repo => repo.GetByIdAsync(999))
-            .ReturnsAsync((ExpenseCategory)null!);
 
         // Act
         var result = await _sut.UpsertLimitAsync(new SaveBudgetLimitDto { CategoryId = 999, MonthlyLimit = 100 });
@@ -322,5 +248,13 @@ public class BudgetServiceTests
         _expenseServiceMock
             .Setup(service => service.GetExpensesOfAMonthAsync(It.IsAny<int>(), It.IsAny<int>()))
             .ReturnsAsync(groups);
+    }
+
+    private void ArrangeCategories(params ExpenseCategory[] categories)
+    {
+        _categoryRepositoryMock
+            .Setup(repo => repo.Filter(It.IsAny<Expression<Func<ExpenseCategory, bool>>>()))
+            .Returns((Expression<Func<ExpenseCategory, bool>> predicate) =>
+                Task.FromResult<IEnumerable<ExpenseCategory>>(categories.Where(predicate.Compile()).ToList()));
     }
 }

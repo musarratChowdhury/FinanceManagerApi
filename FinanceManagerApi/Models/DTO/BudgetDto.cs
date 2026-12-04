@@ -36,28 +36,11 @@ public class BudgetCategoryDto
     public DateTime? EffectiveFrom { get; set; }
 }
 
-/// <summary>
-/// Everything the Budgets screen needs for one month. The maths lives here rather
-/// than in the client so the projection and safe-to-spend figures are testable and
-/// identical for every consumer.
-/// </summary>
+/// <summary>Category spending and limits for the selected month.</summary>
 public class BudgetMonthDto
 {
     public int Month { get; set; }
     public int Year { get; set; }
-
-    public double TotalLimit { get; set; }
-    public double TotalSpent { get; set; }
-
-    /// <summary>Linear run-rate projection for the whole month.</summary>
-    public double Projected { get; set; }
-
-    public double UsedPercent { get; set; }
-    public double SafeToSpendPerDay { get; set; }
-
-    public int DaysInMonth { get; set; }
-    public int DaysElapsed { get; set; }
-    public int DaysRemaining { get; set; }
 
     public IEnumerable<BudgetCategoryDto> Categories { get; set; } = Enumerable.Empty<BudgetCategoryDto>();
 }
