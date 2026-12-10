@@ -151,6 +151,14 @@ docker compose -f docker-compose.dev.yml up -d
 
 The script is idempotent. It ensures `financedb` exists, generates an idempotent SQL script from the EF Core migrations, and applies it through the container's `cockroach sql`. Re-run it any time after a fresh `git pull` to bring the schema up to date. The generated `.ef-migrations.sql` is created at the repo root during the run and removed on success; it stays on disk (and the script exits non-zero) if the apply fails, so you can inspect it.
 
+### D2. (Optional) Seed dummy data
+
+```powershell
+./db-seed.ps1
+```
+
+Fills an empty test database with six months of realistic data — expenses, receipts with line items, incomes, budget limits and savings goals — so every screen has something to render. It owns everything through one account (`-Email`, default `dev@syp.local`; on this machine that is `dev@syp.local` / `devpass123`, a local-only login), because every API read is scoped to the caller, so **register that account before running it**. The script is idempotent: it deletes only its own reserved id ranges (`9000001`–`9000699`) and re-inserts, so re-running yields identical numbers. Pair it with `./db-fresh.ps1` (schema) — this one only inserts data.
+
 ### E. Run the API
 
 ```powershell
@@ -180,6 +188,7 @@ The csproj already declares `<UserSecretsId>c079809c-038e-401e-b5af-38011dd5f18e
 - [ ] `POST /api/Authentication/register` with a fresh username returns 200.
 - [ ] `POST /api/Authentication/login` with that user returns 200 + JWT.
 - [ ] `git grep -n "59CZlHkfuwQ6NHNdBWy6Fw" FinanceManagerApi/` returns no matches (committed secret is gone).
+- [ ] (Optional) `./db-seed.ps1` exits with code 0 and its verification tables report 45 expenses / 3 receipts / 6 limits / 5 goals.
 
 ## Troubleshooting
 

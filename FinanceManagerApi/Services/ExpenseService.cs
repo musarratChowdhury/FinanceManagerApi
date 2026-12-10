@@ -258,8 +258,10 @@ public class ExpenseService : IExpenseService
         {
             NormalizeDateKinds(expenseDto);
             var expense = _mapper.Map<Expense>(expenseDto);
-            // Server-owned: whatever the payload claimed, the row belongs to the caller.
+            // Server-owned: callers cannot attach ordinary expenses to the account ledger.
             expense.CreatedBy = _currentUser.UserId;
+            expense.AccountEntryId = null;
+            expense.FinancialAccountId = null;
             await _expenseRepository.InsertAsync(expense);
         }
         catch (Exception e)
@@ -299,7 +301,7 @@ public class ExpenseService : IExpenseService
             var expense = (await _expenseRepository.Filter(x => x.Id == id && x.CreatedBy == _currentUser.UserId))
                 .FirstOrDefault();
 
-            if (expense is null)
+            if (expense is null || expense.AccountEntryId.HasValue)
             {
                 return false;
             }
@@ -332,7 +334,7 @@ public class ExpenseService : IExpenseService
             var expense = (await _expenseRepository.Filter(x => x.Id == id && x.CreatedBy == _currentUser.UserId))
                 .FirstOrDefault();
 
-            if (expense is null)
+            if (expense is null || expense.AccountEntryId.HasValue)
             {
                 return false;
             }

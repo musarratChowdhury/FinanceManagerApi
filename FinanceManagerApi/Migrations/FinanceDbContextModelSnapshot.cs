@@ -22,6 +22,58 @@ namespace FinanceManagerApi.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("FinanceManagerApi.Models.Entity.AccountEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("ExpenseAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("IncomeAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long?>("LinkedExpenseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("LinkedIncomeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("PrincipalDelta")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("CreatedBy", "AccountId", "Date");
+
+                    b.ToTable("AccountEntries");
+                });
+
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.BudgetLimit", b =>
                 {
                     b.Property<long>("Id")
@@ -66,6 +118,9 @@ namespace FinanceManagerApi.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<Guid?>("AccountEntryId")
+                        .HasColumnType("uuid");
+
                     b.Property<double>("Amount")
                         .HasColumnType("double precision");
 
@@ -85,6 +140,9 @@ namespace FinanceManagerApi.Migrations
                     b.Property<DateTime?>("ExpenseDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<double?>("Quantity")
                         .HasColumnType("double precision");
 
@@ -96,7 +154,12 @@ namespace FinanceManagerApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AccountEntryId")
+                        .IsUnique();
+
                     b.HasIndex("ExpenseCategoryId");
+
+                    b.HasIndex("FinancialAccountId");
 
                     b.HasIndex("ReceiptId");
 
@@ -124,6 +187,68 @@ namespace FinanceManagerApi.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("ExpenseCategories");
+                });
+
+            modelBuilder.Entity("FinanceManagerApi.Models.Entity.FinancialAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("DueDay")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("DueOn")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("ExpectedMaturityAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("InstallmentAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("InterestRate")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("OpenedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("TenureMonths")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy", "Type", "Status");
+
+                    b.ToTable("FinancialAccounts");
                 });
 
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.GoalContribution", b =>
@@ -228,6 +353,9 @@ namespace FinanceManagerApi.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<Guid?>("AccountEntryId")
+                        .HasColumnType("uuid");
+
                     b.Property<double>("Amount")
                         .HasColumnType("double precision");
 
@@ -237,6 +365,9 @@ namespace FinanceManagerApi.Migrations
                     b.Property<DateTime>("EntryDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<long?>("IncomeCategoryId")
                         .HasColumnType("bigint");
 
@@ -245,6 +376,11 @@ namespace FinanceManagerApi.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AccountEntryId")
+                        .IsUnique();
+
+                    b.HasIndex("FinancialAccountId");
 
                     b.HasIndex("IncomeCategoryId");
 
@@ -575,6 +711,17 @@ namespace FinanceManagerApi.Migrations
                     b.ToTable("UserTokens");
                 });
 
+            modelBuilder.Entity("FinanceManagerApi.Models.Entity.AccountEntry", b =>
+                {
+                    b.HasOne("FinanceManagerApi.Models.Entity.FinancialAccount", "Account")
+                        .WithMany("Entries")
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+                });
+
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.BudgetLimit", b =>
                 {
                     b.HasOne("FinanceManagerApi.Models.Entity.ExpenseCategory", "ExpenseCategory")
@@ -588,9 +735,19 @@ namespace FinanceManagerApi.Migrations
 
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.Expense", b =>
                 {
+                    b.HasOne("FinanceManagerApi.Models.Entity.AccountEntry", null)
+                        .WithOne()
+                        .HasForeignKey("FinanceManagerApi.Models.Entity.Expense", "AccountEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("FinanceManagerApi.Models.Entity.ExpenseCategory", "ExpenseCategory")
                         .WithMany("Expenses")
                         .HasForeignKey("ExpenseCategoryId");
+
+                    b.HasOne("FinanceManagerApi.Models.Entity.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("FinancialAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("FinanceManagerApi.Models.Entity.Receipt", "Receipt")
                         .WithMany("Expenses")
@@ -614,6 +771,16 @@ namespace FinanceManagerApi.Migrations
 
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.Income", b =>
                 {
+                    b.HasOne("FinanceManagerApi.Models.Entity.AccountEntry", null)
+                        .WithOne()
+                        .HasForeignKey("FinanceManagerApi.Models.Entity.Income", "AccountEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FinanceManagerApi.Models.Entity.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("FinancialAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("FinanceManagerApi.Models.Entity.IncomeCategory", "IncomeCategory")
                         .WithMany("Incomes")
                         .HasForeignKey("IncomeCategoryId");
@@ -635,6 +802,11 @@ namespace FinanceManagerApi.Migrations
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.ExpenseCategory", b =>
                 {
                     b.Navigation("Expenses");
+                });
+
+            modelBuilder.Entity("FinanceManagerApi.Models.Entity.FinancialAccount", b =>
+                {
+                    b.Navigation("Entries");
                 });
 
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.IncomeCategory", b =>

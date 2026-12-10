@@ -19,4 +19,8 @@ public class Expense
     public Receipt? Receipt { get; set; }
     public long? ExpenseCategoryId { get; set; }
     public ExpenseCategory? ExpenseCategory { get; set; }
+
+    /// <summary>Present only when this row is managed by the account-entry ledger.</summary>
+    public Guid? AccountEntryId { get; set; }
+    public Guid? FinancialAccountId { get; set; }
 }

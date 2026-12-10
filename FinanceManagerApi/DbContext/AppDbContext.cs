@@ -22,6 +22,8 @@ public class FinanceDbContext :  IdentityDbContext<UserProfile>
     public DbSet<BudgetLimit> BudgetLimits { get; set; }
     public DbSet<SavingsGoal> SavingsGoals { get; set; }
     public DbSet<GoalContribution> GoalContributions { get; set; }
+    public DbSet<FinancialAccount> FinancialAccounts { get; set; }
+    public DbSet<AccountEntry> AccountEntries { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,6 +36,34 @@ public class FinanceDbContext :  IdentityDbContext<UserProfile>
             .HasOne(i => i.IncomeCategory)
             .WithMany(ic => ic.Incomes)
             .HasForeignKey(i => i.IncomeCategoryId);
+
+        modelBuilder.Entity<Expense>()
+            .HasOne<AccountEntry>()
+            .WithOne()
+            .HasForeignKey<Expense>(expense => expense.AccountEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Expense>()
+            .HasOne<FinancialAccount>()
+            .WithMany()
+            .HasForeignKey(expense => expense.FinancialAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Expense>()
+            .HasIndex(expense => expense.AccountEntryId)
+            .IsUnique();
+
+        modelBuilder.Entity<Income>()
+            .HasOne<AccountEntry>()
+            .WithOne()
+            .HasForeignKey<Income>(income => income.AccountEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Income>()
+            .HasOne<FinancialAccount>()
+            .WithMany()
+            .HasForeignKey(income => income.FinancialAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Income>()
+            .HasIndex(income => income.AccountEntryId)
+            .IsUnique();
         
         modelBuilder.Entity<Expense>()
             .HasOne(e => e.Receipt) 
@@ -89,7 +119,48 @@ public class FinanceDbContext :  IdentityDbContext<UserProfile>
 
         modelBuilder.Entity<GoalContribution>()
             .HasIndex(c => c.SavingsGoalId);
-        
+
+        modelBuilder.Entity<FinancialAccount>()
+            .Property(account => account.InterestRate)
+            .HasPrecision(8, 4);
+        modelBuilder.Entity<FinancialAccount>()
+            .Property(account => account.Version)
+            .IsConcurrencyToken();
+        modelBuilder.Entity<FinancialAccount>()
+            .Property(account => account.InstallmentAmount)
+            .HasPrecision(18, 2);
+        modelBuilder.Entity<FinancialAccount>()
+            .Property(account => account.ExpectedMaturityAmount)
+            .HasPrecision(18, 2);
+        modelBuilder.Entity<FinancialAccount>()
+            .Property(account => account.OpenedOn)
+            .HasColumnType("date");
+        modelBuilder.Entity<FinancialAccount>()
+            .Property(account => account.DueOn)
+            .HasColumnType("date");
+        modelBuilder.Entity<FinancialAccount>()
+            .HasIndex(account => new { account.CreatedBy, account.Type, account.Status });
+
+        modelBuilder.Entity<AccountEntry>()
+            .Property(entry => entry.Date)
+            .HasColumnType("date");
+        modelBuilder.Entity<AccountEntry>()
+            .Property(entry => entry.PrincipalDelta)
+            .HasPrecision(18, 2);
+        modelBuilder.Entity<AccountEntry>()
+            .Property(entry => entry.IncomeAmount)
+            .HasPrecision(18, 2);
+        modelBuilder.Entity<AccountEntry>()
+            .Property(entry => entry.ExpenseAmount)
+            .HasPrecision(18, 2);
+        modelBuilder.Entity<AccountEntry>()
+            .HasOne(entry => entry.Account)
+            .WithMany(account => account.Entries)
+            .HasForeignKey(entry => entry.AccountId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AccountEntry>()
+            .HasIndex(entry => new { entry.CreatedBy, entry.AccountId, entry.Date });
+
         modelBuilder.Entity<IdentityUserLogin<string>>().HasNoKey();
         modelBuilder.Entity<IdentityUserRole<string>>().HasNoKey();
         modelBuilder.Entity<IdentityUserToken<string>>().HasNoKey();

@@ -10,4 +10,6 @@ public class IncomeDto
     public DateTime EntryDate { get; set; } = DateTime.Now;
     public Guid CreatedBy { get; set; }
     public long? IncomeCategoryId { get; set; }
+    public Guid? AccountEntryId { get; set; }
+    public Guid? FinancialAccountId { get; set; }
 }

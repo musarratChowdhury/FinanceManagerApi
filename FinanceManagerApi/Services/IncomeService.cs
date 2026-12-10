@@ -149,8 +149,10 @@ public class IncomeService : IIncomeService
         try
         {
             var Income = _mapper.Map<Income>(IncomeDto);
-            // Server-owned: whatever the payload claimed, the row belongs to the caller.
+            // Server-owned: callers cannot attach ordinary income to the account ledger.
             Income.CreatedBy = _currentUser.UserId;
+            Income.AccountEntryId = null;
+            Income.FinancialAccountId = null;
             await _IncomeRepository.InsertAsync(Income);
         }
         catch (Exception e)
@@ -170,7 +172,7 @@ public class IncomeService : IIncomeService
             var Income = (await _IncomeRepository.Filter(x => x.Id == id && x.CreatedBy == _currentUser.UserId))
                 .FirstOrDefault();
 
-            if (Income is null)
+            if (Income is null || Income.AccountEntryId.HasValue)
             {
                 return false;
             }
@@ -199,7 +201,7 @@ public class IncomeService : IIncomeService
             var Income = (await _IncomeRepository.Filter(x => x.Id == id && x.CreatedBy == _currentUser.UserId))
                 .FirstOrDefault();
 
-            if (Income is null)
+            if (Income is null || Income.AccountEntryId.HasValue)
             {
                 return false;
             }

@@ -25,6 +25,8 @@ Run from repo root unless noted.
 
 - Start: `docker compose -f docker-compose.dev.yml up -d` (creates the `fmapi-cockroach` container, listens on `localhost:26257`).
 - Apply migrations: `./db-fresh.ps1` (idempotent — creates `financedb` if missing, generates an idempotent SQL script from EF migrations, applies it via `cockroach sql`). Re-run after any `git pull` that changes `FinanceManagerApi/Migrations/`. Do **not** use `dotnet ef database update` here — see `LOCAL_DB_SETUP.md` troubleshooting for why the script approach is used.
+- Seed dummy data (optional): `./db-seed.ps1` runs `sql/seed-dummy-data.sql` — six months of expenses/receipts/incomes/budgets/goals owned by one account (`-Email`, default `dev@syp.local`, which must exist first). Idempotent: it deletes only its reserved id ranges (`9000001`–`9000699`) and re-inserts.
+- Local test account (created on this machine, owns all seeded rows): **`dev@syp.local` / `devpass123`** (user id `9c9fdb6d-c1fd-49ad-9107-1626e8bef7d2`). Register it with `POST /api/Authentication/register` if the DB was rebuilt. Local dev only — never reuse these credentials anywhere deployed.
 - Stop: `docker compose -f docker-compose.dev.yml down`. Data persists in the `fmapi-cockroach-data` named volume.
 - Docker Desktop's VHDX is configured to live on D:\ (Resources → Advanced → Disk image location). Verify before pulling any large images.
 - The base `appsettings.json` contains a placeholder `CockroachDb` (localhost) and `JWT:Secret` (`REPLACE_VIA_USER_SECRETS`). For prod / remote deployments, override via:
@@ -128,6 +130,7 @@ the AWS SDK v4 defaults add checksums that B2 rejects.
 - Controllers are under `[Authorize]` by default; authentication-free endpoints must be added to `AuthenticationController` or opted out explicitly.
 - `commands.txt` at repo root documents the manual AWS/EC2 deploy dance (`docker-compose down` → `docker-compose up` after `git pull`). Use it as the source of truth for deploy steps — the CI/CD pipeline (below) is the newer path.
 - `db-fresh.ps1` at repo root — local DB migration script (see "Local DB" section).
+- `db-seed.ps1` + `sql/seed-dummy-data.sql` — optional dummy-data seeder for a test database (see "Local DB" section).
 
 ## CI/CD (`.github/workflows/ci-cd.yml`)
 
