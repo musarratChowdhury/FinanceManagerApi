@@ -13,6 +13,15 @@ public static class SettingKeys
 {
     /// <summary>Gemini model used for receipt scans. Value is a JSON string.</summary>
     public const string ReceiptScanModel = "ReceiptScanModel";
+
+    /// <summary>
+    /// ISO-4217 code every money figure is displayed in, e.g. <c>"BDT"</c>.
+    /// Value is a JSON string.
+    ///
+    /// Unset means "use the client's default", which is BDT — the API never
+    /// formats money, so it has no opinion on the symbol, only the code.
+    /// </summary>
+    public const string Currency = "Currency";
 }
 
 public interface ISettingsService

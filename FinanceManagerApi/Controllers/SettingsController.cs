@@ -126,6 +126,16 @@ public class SettingsController : ControllerBase
 
             normalized = JsonSerializer.Serialize(valid);
         }
+        else if (string.Equals(key, SettingKeys.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!CurrencyCodes.TryNormalize(ReadString(value), out var code))
+            {
+                error = $"'{value}' is not a three-letter currency code (for example BDT).";
+                return false;
+            }
+
+            normalized = JsonSerializer.Serialize(code);
+        }
 
         return true;
     }

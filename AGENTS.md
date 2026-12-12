@@ -217,6 +217,24 @@ feature owns its own line-item CRUD.
   `FinanceDbContext` on the in-memory provider, so the `Expenses` include and the
   owner scoping are exercised, not just the arithmetic.
 
+## Currency setting
+
+The currency every amount is displayed in, stored account-wide.
+
+- `Settings` key `Currency`, value a **JSON-quoted 3-letter upper-case code**
+  (`"BDT"`), same shape as `ReceiptScanModel`. `SettingKeys.Currency` names it.
+- `SettingsController.TryNormalize` validates it with `CurrencyCodes.TryNormalize`:
+  trims, upper-cases, requires exactly 3 ASCII letters, rejects anything else with
+  a 400 that says so. `bdt`, `Bdt`, `"EUR"` are all accepted and stored as `BDT` /
+  `EUR`.
+- **There is deliberately no whitelist of real ISO codes and no symbols.** The API
+  never formats money — symbols are the client's business — so adding a currency to
+  the picker must not need an API release. An unknown-but-well-formed code is
+  stored, and the client renders it as the code itself.
+- **An absent setting means "use the client default"** (BDT), so `DELETE` is the
+  reset path: it puts every device back on the default without writing a value.
+- Unit tests: `FinanceManagerApi.Moq/CurrencyCodesTests.cs`.
+
 ## Diagnosing a generic 500
 
 `ExceptionMiddleware` returns `{"message":"An error occurred, please try again later"}`
