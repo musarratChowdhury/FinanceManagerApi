@@ -24,6 +24,8 @@ public class FinanceDbContext :  IdentityDbContext<UserProfile>
     public DbSet<GoalContribution> GoalContributions { get; set; }
     public DbSet<FinancialAccount> FinancialAccounts { get; set; }
     public DbSet<AccountEntry> AccountEntries { get; set; }
+    public DbSet<Event> Events { get; set; }
+    public DbSet<EventExpense> EventExpenses { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -160,6 +162,26 @@ public class FinanceDbContext :  IdentityDbContext<UserProfile>
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<AccountEntry>()
             .HasIndex(entry => new { entry.CreatedBy, entry.AccountId, entry.Date });
+
+        // Events own their lines outright: an event without its expenses is
+        // meaningless, so the cascade is the correct behaviour (and deleting an
+        // event is one DELETE instead of a client-side loop).
+        modelBuilder.Entity<Event>()
+            .Property(item => item.EventDate)
+            .HasColumnType("date");
+        modelBuilder.Entity<Event>()
+            .HasIndex(item => new { item.CreatedBy, item.EventDate });
+
+        modelBuilder.Entity<EventExpense>()
+            .Property(expense => expense.Amount)
+            .HasPrecision(18, 2);
+        modelBuilder.Entity<EventExpense>()
+            .HasOne(expense => expense.Event)
+            .WithMany(item => item.Expenses)
+            .HasForeignKey(expense => expense.EventId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<EventExpense>()
+            .HasIndex(expense => expense.EventId);
 
         modelBuilder.Entity<IdentityUserLogin<string>>().HasNoKey();
         modelBuilder.Entity<IdentityUserRole<string>>().HasNoKey();

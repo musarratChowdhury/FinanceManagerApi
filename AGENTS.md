@@ -182,6 +182,41 @@ A category ceiling per month plus savings goals, both server-side.
   (real `FinanceDbContext` on the in-memory provider, so the `ExpenseCategory`/`Contributions`
   includes and the DTO mapping are exercised).
 
+## Events (an outing with its own expense lines)
+
+An **event** is a named outing (a tour, a trip, a dinner) that owns a list of plain
+expense lines. Deliberately **not** `Expense` rows with an `EventId`: event spending
+stays out of the ledger, the dashboard totals, the budgets and the cash flow. The
+feature owns its own line-item CRUD.
+
+- Tables: `Events` (`Name`, `EventDate?`, `Notes?`, `CreatedBy`, `EntryDate`) and
+  `EventExpenses` (`EventId`, `Cause`, `Amount`, `IsOverspend`, `CreatedBy`,
+  `EntryDate`), cascade delete from `Events`.
+- **`Total` is computed** as `SUM(EventExpenses.Amount)` on every read and never
+  stored, so an add/edit/delete is reflected without a second write. `ExpenseCount`
+  likewise. An event with no lines is valid and totals 0.
+- **`EventDate` is optional and is a `DateOnly?` mapped to a `date` column.** That
+  sidesteps the Npgsql `timestamptz` Kind trap entirely — a bare `"2026-11-14"`
+  binds cleanly, and there is no timezone to shift it by a day.
+- Routes are plural and lowercase: `GET/POST api/events`, `GET/PATCH/DELETE
+  api/events/{id}`, and the child collection under `/expenses`
+  (`POST api/events/{id}/expenses`, `PATCH|DELETE api/events/{id}/expenses/{expenseId}`).
+  Updates are **PATCH**, matching `FinancialAccountsController`.
+- `?search=` filters server-side on `Name.ToLower().Contains(term)` — a literal
+  substring, so `%` is not a wildcard. List order is dated newest first, undated last.
+- Ownership is enforced in `EventService`; a missing **or foreign** event answers
+  **404**, never 403. Line writes are scoped by both event and owner.
+- Validation: name trimmed, ≤120 chars, blank → 400; cause trimmed, ≤160, blank →
+  400; amount > 0 with at most 2 decimals, else 400 (a client that rounds is being
+  kinder than the API).
+- Frontend: the page is `/events` (`pages/layout/events/`), reachable from the
+  desktop rail and the phone app bar beside Budgets. The model is `FinanceEvent`,
+  **not** `Event`, to avoid shadowing the DOM global. Overspend is **red text only**
+  (`--syp-danger`), with a screen-reader note so the flag is not colour-only.
+- Tests: `FinanceManagerApi.Moq/EventServiceTests.cs` (13) run against a real
+  `FinanceDbContext` on the in-memory provider, so the `Expenses` include and the
+  owner scoping are exercised, not just the arithmetic.
+
 ## Diagnosing a generic 500
 
 `ExceptionMiddleware` returns `{"message":"An error occurred, please try again later"}`

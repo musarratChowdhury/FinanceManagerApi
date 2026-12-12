@@ -110,6 +110,72 @@ namespace FinanceManagerApi.Migrations
                     b.ToTable("BudgetLimits");
                 });
 
+            modelBuilder.Entity("FinanceManagerApi.Models.Entity.Event", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("EntryDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("EventDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy", "EventDate");
+
+                    b.ToTable("Events");
+                });
+
+            modelBuilder.Entity("FinanceManagerApi.Models.Entity.EventExpense", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Cause")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("EntryDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EventId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsOverspend")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId");
+
+                    b.ToTable("EventExpenses");
+                });
+
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.Expense", b =>
                 {
                     b.Property<long>("Id")
@@ -733,6 +799,17 @@ namespace FinanceManagerApi.Migrations
                     b.Navigation("ExpenseCategory");
                 });
 
+            modelBuilder.Entity("FinanceManagerApi.Models.Entity.EventExpense", b =>
+                {
+                    b.HasOne("FinanceManagerApi.Models.Entity.Event", "Event")
+                        .WithMany("Expenses")
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Event");
+                });
+
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.Expense", b =>
                 {
                     b.HasOne("FinanceManagerApi.Models.Entity.AccountEntry", null)
@@ -797,6 +874,11 @@ namespace FinanceManagerApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Receipt");
+                });
+
+            modelBuilder.Entity("FinanceManagerApi.Models.Entity.Event", b =>
+                {
+                    b.Navigation("Expenses");
                 });
 
             modelBuilder.Entity("FinanceManagerApi.Models.Entity.ExpenseCategory", b =>
